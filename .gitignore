@@ -1,0 +1,19 @@
+# macOS
+.DS_Store
+
+# 依赖
+node_modules/
+
+# 环境变量（含数据库密码 / JWT 密钥，切勿提交）
+server/.env
+server/.env.local
+
+# 构建产物
+web/dist/
+
+# 日志
+*.log
+npm-debug.log*
+
+# 本地截图缓存
+.screenshots/
