@@ -129,10 +129,11 @@ async function remove(id) {
   const ref = await queryOne('SELECT id FROM sys_user_role WHERE role_id = ? LIMIT 1', [id]);
   if (ref) throw new BizError('已有用户关联该角色，无法删除', 400);
 
+  // L129 已经保证 sys_user_role 里没有 role_id = id 的记录，所以这里
+  // 不会有任何用户持有这个角色的权限缓存，不必调 invalidateRole
   await query('UPDATE sys_role SET deleted = 1, update_time = NOW() WHERE id = ?', [id]);
   await query('DELETE FROM sys_role_menu WHERE role_id = ?', [id]);
   await query('DELETE FROM sys_role_dept WHERE role_id = ?', [id]);
-  await permCache.invalidateRole(id);
   return true;
 }
 
