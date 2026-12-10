@@ -1,4 +1,5 @@
 const { query, queryOne } = require('../config/db');
+const permCache = require('../utils/permCache');
 const { BizError } = require('../utils/response');
 
 async function tree() {
@@ -67,6 +68,8 @@ async function update(id, payload) {
   if (!fields.length) return true;
   params.push(id);
   await query(`UPDATE sys_menu SET ${fields.join(', ')} WHERE id = ?`, params);
+  // 权限点本身可能被改，影响面说不清，直接全清
+  await permCache.invalidateAll();
   return true;
 }
 
@@ -79,6 +82,7 @@ async function remove(id) {
 
   await query('UPDATE sys_menu SET deleted = 1 WHERE id = ?', [id]);
   await query('DELETE FROM sys_role_menu WHERE menu_id = ?', [id]);
+  await permCache.invalidateAll();
   return true;
 }
 

@@ -1,6 +1,7 @@
 const bcrypt = require('bcryptjs');
 const { query } = require('../config/db');
 const { sign } = require('../middleware/auth');
+const permCache = require('../utils/permCache');
 const { BizError } = require('../utils/response');
 
 async function login({ username, password }) {
@@ -58,14 +59,8 @@ async function getUserProfile(userId) {
     [userId],
   );
 
-  const permsRows = await query(
-    `SELECT DISTINCT m.perms
-     FROM sys_user_role ur
-     JOIN sys_role_menu rm ON ur.role_id = rm.role_id
-     JOIN sys_menu m ON rm.menu_id = m.id
-     WHERE ur.user_id = ? AND m.perms IS NOT NULL AND m.deleted = 0`,
-    [userId],
-  );
+  // 权限码走缓存，和接口鉴权用的是同一份数据，避免两边口径不一致
+  const perms = await permCache.getPerms(userId);
 
   const menuRows = await query(
     `SELECT DISTINCT m.id, m.parent_id, m.menu_name, m.menu_type, m.perms, m.path, m.component, m.icon, m.sort
@@ -87,7 +82,7 @@ async function getUserProfile(userId) {
       phone: user.phone,
     },
     roles: roles.map((r) => ({ id: r.id, roleName: r.role_name, roleCode: r.role_code, dataScope: r.data_scope })),
-    perms: permsRows.map((p) => p.perms),
+    perms,
     menus: buildMenuTree(menuRows),
   };
 }

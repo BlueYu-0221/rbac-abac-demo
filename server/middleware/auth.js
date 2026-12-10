@@ -1,6 +1,7 @@
 require('dotenv').config();
 const jwt = require('jsonwebtoken');
 const { query } = require('../config/db');
+const permCache = require('../utils/permCache');
 
 const SECRET = process.env.JWT_SECRET;
 const EXPIRES_IN = process.env.JWT_EXPIRES_IN || '24h';
@@ -52,20 +53,13 @@ const SUPER_ADMIN_ID = 1;
 
 // 权限校验中间件：检查当前用户是否拥有某个 perms 字符串（如 'mes:workorder:list'）
 // 用法：router.get('/workorder', auth, requirePerms('mes:workorder:list'), ...)
+// 权限清单优先走 Redis 缓存，命中时不再查库
 function requirePerms(perms) {
   return async function (req, res, next) {
     if (req.user.id === SUPER_ADMIN_ID) return next();
 
-    const rows = await query(
-      `SELECT rm.role_id, m.perms
-       FROM sys_user_role ur
-       JOIN sys_role_menu rm ON ur.role_id = rm.role_id
-       JOIN sys_menu m ON rm.menu_id = m.id
-       WHERE ur.user_id = ? AND m.perms = ? AND m.deleted = 0`,
-      [req.user.id, perms],
-    );
-
-    if (!rows.length) {
+    const owned = await permCache.getPerms(req.user.id);
+    if (!owned.includes(perms)) {
       return res.status(403).json({ code: 403, message: `无权限: ${perms}`, data: null });
     }
     next();
@@ -76,15 +70,9 @@ function requirePerms(perms) {
 function requireAnyPerms(...permsList) {
   return async function (req, res, next) {
     if (req.user.id === SUPER_ADMIN_ID) return next();
-    const rows = await query(
-      `SELECT DISTINCT m.perms
-       FROM sys_user_role ur
-       JOIN sys_role_menu rm ON ur.role_id = rm.role_id
-       JOIN sys_menu m ON rm.menu_id = m.id
-       WHERE ur.user_id = ? AND m.perms IN (?) AND m.deleted = 0`,
-      [req.user.id, permsList],
-    );
-    if (!rows.length) {
+
+    const owned = await permCache.getPerms(req.user.id);
+    if (!owned.some((p) => permsList.includes(p))) {
       return res.status(403).json({ code: 403, message: `无权限: ${permsList.join(' / ')}`, data: null });
     }
     next();

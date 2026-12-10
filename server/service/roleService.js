@@ -1,4 +1,5 @@
 const { query, queryOne } = require('../config/db');
+const permCache = require('../utils/permCache');
 const { BizError } = require('../utils/response');
 
 async function list() {
@@ -116,6 +117,8 @@ async function update(id, payload) {
       );
     }
   }
+  // 角色的菜单/状态可能变了，清掉该角色下所有用户的权限缓存
+  await permCache.invalidateRole(id);
   return true;
 }
 
@@ -129,6 +132,7 @@ async function remove(id) {
   await query('UPDATE sys_role SET deleted = 1, update_time = NOW() WHERE id = ?', [id]);
   await query('DELETE FROM sys_role_menu WHERE role_id = ?', [id]);
   await query('DELETE FROM sys_role_dept WHERE role_id = ?', [id]);
+  await permCache.invalidateRole(id);
   return true;
 }
 

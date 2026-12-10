@@ -1,5 +1,6 @@
 const bcrypt = require('bcryptjs');
 const { query, queryOne } = require('../config/db');
+const permCache = require('../utils/permCache');
 const { BizError } = require('../utils/response');
 
 /**
@@ -141,6 +142,8 @@ async function update(id, payload) {
         values.flat(),
       );
     }
+    // 角色变了，这个人的权限缓存作废
+    await permCache.invalidateUser(id);
   }
   return true;
 }
@@ -151,6 +154,7 @@ async function remove(id) {
   if (!exist) throw new BizError('用户不存在', 404);
   await query('UPDATE sys_user SET deleted = 1, update_time = NOW() WHERE id = ?', [id]);
   await query('DELETE FROM sys_user_role WHERE user_id = ?', [id]);
+  await permCache.invalidateUser(id);
   return true;
 }
 
